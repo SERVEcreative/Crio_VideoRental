@@ -8,5 +8,7 @@ public class RentVideoApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(RentVideoApplication.class, args);
+
+        System.out.println("Application started");
     }
 }

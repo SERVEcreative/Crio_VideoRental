@@ -3,7 +3,9 @@ package com.rahul.rentvideo.service;
 import com.rahul.rentvideo.dto.VideoRequest;
 import com.rahul.rentvideo.dto.VideoResponse;
 import com.rahul.rentvideo.entity.Video;
+import com.rahul.rentvideo.exception.ConflictException;
 import com.rahul.rentvideo.exception.ResourceNotFoundException;
+import com.rahul.rentvideo.repository.RentalRepository;
 import com.rahul.rentvideo.repository.VideoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,9 +16,11 @@ import java.util.List;
 public class VideoService {
 
     private final VideoRepository repo;
+    private final RentalRepository rentalRepository;
 
-    public VideoService(VideoRepository repo) {
+    public VideoService(VideoRepository repo, RentalRepository rentalRepository) {
         this.repo = repo;
+        this.rentalRepository = rentalRepository;
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +65,9 @@ public class VideoService {
     @Transactional
     public void removeVideo(Long videoId) {
         Video existing = loadOrFail(videoId);
+        if (rentalRepository.existsByVideoId(videoId)) {
+            throw new ConflictException("Cannot delete video with id " + videoId + " because it has rental records");
+        }
         repo.delete(existing);
     }
 
