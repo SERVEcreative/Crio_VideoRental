@@ -9,6 +9,7 @@ import com.rahul.rentvideo.entity.User;
 import com.rahul.rentvideo.exception.EmailAlreadyExistsException;
 import com.rahul.rentvideo.exception.ResourceNotFoundException;
 import com.rahul.rentvideo.repository.UserRepository;
+import com.rahul.rentvideo.security.JwtService;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,13 +24,16 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
-                       AuthenticationManager authenticationManager) {
+                       AuthenticationManager authenticationManager,
+                       JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
+        this.jwtService = jwtService;
     }
 
     @Transactional
@@ -61,8 +65,11 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        String token = jwtService.generateToken(user);
         return new LoginResponse(
-                "Login successful. Use HTTP Basic Auth with your email and password for protected endpoints.",
+                token,
+                "Bearer",
+                jwtService.getExpirationMs(),
                 UserResponse.from(user)
         );
     }

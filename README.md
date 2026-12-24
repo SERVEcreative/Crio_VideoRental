@@ -1,11 +1,12 @@
 # RentVideo
 
-RESTful backend API for an online video rental system built with **Spring Boot 3.3**, **Java 21**, **Spring Security (HTTP Basic Auth)**, **Spring Data JPA**, and **MySQL** (with **H2** for integration tests).
+RESTful backend API for an online video rental system built with **Spring Boot 3.3**, **Java 21**, **Spring Security (Stateless JWT)**, **Spring Data JPA**, and **MySQL** (with **H2** for integration tests).
 
 ## Tech Stack
 
 - Java 21
 - Spring Boot 3.3.9 (Web, Data JPA, Security, Validation)
+- JWT (`io.jsonwebtoken:jjwt-*` `0.11.5`, HS256)
 - MySQL (runtime) / H2 in-memory (tests)
 - Maven
 
@@ -19,6 +20,8 @@ Configure via environment variables (defaults shown from `src/main/resources/app
 | `DB_URL` | `jdbc:mysql://localhost:3306/rentvideo_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC` | MySQL JDBC URL |
 | `DB_USERNAME` | `root` | Database username |
 | `DB_PASSWORD` | _(empty)_ | Database password |
+| `JWT_SECRET` | _(dev default, 32+ bytes)_ | HS256 signing secret (override in production) |
+| `JWT_EXPIRATION_MS` | `86400000` | Token validity in ms (24h default) |
 
 ## Running the App
 
@@ -36,9 +39,18 @@ mvn test
 
 ## Authentication
 
-Protected endpoints use **HTTP Basic Auth** with the registered email and password (BCrypt-hashed in the database, stateless sessions).
+- Passwords are hashed using **BCrypt**.
+- `POST /api/auth/login` verifies email and password and returns a **JWT Bearer token** (`token`, `tokenType`, `expiresIn`, `user`).
+- All protected endpoints require the header: `Authorization: Bearer <token>`.
+- Sessions are completely stateless (`SessionCreationPolicy.STATELESS`).
 
 > **Note:** `POST /api/auth/register` currently accepts an optional `role` (`CUSTOMER` or `ADMIN`, defaulting to `CUSTOMER`) for ease of testing. Restrict self-registration to `CUSTOMER` before deploying to production.
+
+## Rental Rules
+
+- Each user can hold **at most 2 active rentals** at a time. Attempting a 3rd active rental returns `409 Conflict`.
+- Renting a video marks it unavailable (`availabilityStatus = false`); returning it marks it available again.
+- Only the user who rented a video (or an `ADMIN`) can return it (`403 Forbidden` otherwise).
 
 ## API Endpoints
 
@@ -47,7 +59,7 @@ Protected endpoints use **HTTP Basic Auth** with the registered email and passwo
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/register` | Public | Register a new user (`201 Created`) |
-| `POST` | `/api/auth/login` | Public | Verify credentials (`200 OK`) |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive JWT token (`200 OK`) |
 | `GET` | `/api/auth/me` | Authenticated | Get current user profile (`200 OK`) |
 
 ### Videos (`/api/videos`)
@@ -65,7 +77,7 @@ Protected endpoints use **HTTP Basic Auth** with the registered email and passwo
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/videos/{videoId}/rent` | `CUSTOMER`, `ADMIN` | Rent an available video (`201 Created`, `409` if unavailable) |
+| `POST` | `/api/videos/{videoId}/rent` | `CUSTOMER`, `ADMIN` | Rent an available video (`201 Created`, `409` if unavailable or max 2 active rentals reached) |
 | `POST` | `/api/videos/{videoId}/return` | Owner or `ADMIN` | Return an active rental (`200 OK`, `403` if another customer's rental) |
 | `GET` | `/api/rentals/my` | `CUSTOMER`, `ADMIN` | List the current user's rentals |
 | `GET` | `/api/rentals` | `ADMIN` | List all rentals |
@@ -73,27 +85,35 @@ Protected endpoints use **HTTP Basic Auth** with the registered email and passwo
 ## Quick Examples
 
 ```bash
-# Register a customer
+# 1. Register a customer (defaults to CUSTOMER) and an admin
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"alice@example.com","password":"secret123","firstName":"Alice","lastName":"Doe"}'
 
-# Register an admin
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@example.com","password":"admin123","firstName":"Admin","lastName":"User","role":"ADMIN"}'
 
-# Add a video (Admin)
-curl -u admin@example.com:admin123 -X POST http://localhost:8080/api/videos \
+# 2. Login to get a JWT token
+curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"title":"Inception","director":"Christopher Nolan","genre":"Sci-Fi"}'
+  -d '{"email":"admin@example.com","password":"admin123"}'
 
-# List available videos (Customer)
-curl -u alice@example.com:secret123 http://localhost:8080/api/videos
+# 3. Add a video (Admin JWT)
+curl -X POST http://localhost:8080/api/videos \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"3 Idiots","director":"Rajkumar Hirani","genre":"Comedy-Drama"}'
 
-# Rent a video (Customer)
-curl -u alice@example.com:secret123 -X POST http://localhost:8080/api/videos/1/rent
+# 4. List available videos (Customer JWT)
+curl http://localhost:8080/api/videos \
+  -H "Authorization: Bearer <CUSTOMER_TOKEN>"
 
-# Return a video (Customer)
-curl -u alice@example.com:secret123 -X POST http://localhost:8080/api/videos/1/return
+# 5. Rent a video (max 2 active per user)
+curl -X POST http://localhost:8080/api/videos/1/rent \
+  -H "Authorization: Bearer <CUSTOMER_TOKEN>"
+
+# 6. Return a video
+curl -X POST http://localhost:8080/api/videos/1/return \
+  -H "Authorization: Bearer <CUSTOMER_TOKEN>"
 ```

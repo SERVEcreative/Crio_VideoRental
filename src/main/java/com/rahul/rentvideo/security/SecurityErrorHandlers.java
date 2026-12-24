@@ -22,8 +22,8 @@ public class SecurityErrorHandlers {
 
     public AuthenticationEntryPoint authenticationEntryPoint() {
         return (request, response, ex) -> {
-            response.setHeader("WWW-Authenticate", "Basic realm=\"RentVideo\"");
-            writeError(response, HttpStatus.UNAUTHORIZED, "Authentication required. Provide valid Basic Auth credentials.");
+            response.setHeader("WWW-Authenticate", "Bearer realm=\"RentVideo\"");
+            writeError(response, HttpStatus.UNAUTHORIZED, "Authentication required. Provide a valid JWT Bearer token.");
         };
     }
 

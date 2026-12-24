@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.rahul.rentvideo.RentalControllerIntegrationTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.115 s -- in com.rahul.rentvideo.RentalControllerIntegrationTest

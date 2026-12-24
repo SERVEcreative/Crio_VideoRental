@@ -1,5 +1,6 @@
 package com.rahul.rentvideo.config;
 
+import com.rahul.rentvideo.security.JwtAuthenticationFilter;
 import com.rahul.rentvideo.security.SecurityErrorHandlers;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,15 +14,19 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     private final SecurityErrorHandlers errorHandlers;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(SecurityErrorHandlers errorHandlers) {
+    public SecurityConfig(SecurityErrorHandlers errorHandlers,
+                          JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.errorHandlers = errorHandlers;
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
     @Bean
@@ -42,11 +47,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/rentals").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
-                .httpBasic(basic -> basic.authenticationEntryPoint(errorHandlers.authenticationEntryPoint()))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(errorHandlers.authenticationEntryPoint())
                         .accessDeniedHandler(errorHandlers.accessDeniedHandler())
-                );
+                )
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
